@@ -70,7 +70,7 @@ function norm(s: string): string {
 async function fetchMailsCSV(): Promise<string> {
   // Sin parámetro de hoja: devuelve el tab actual (primero) = mes en curso.
   const url = `https://docs.google.com/spreadsheets/d/${MAILS_SHEET_ID}/gviz/tq?tqx=out:csv`;
-  const r = await fetch(url, { next: { revalidate: 300, tags: ["mails-sheet"] } });
+  const r = await fetch(url, { cache: "no-store" });
   if (!r.ok)
     throw new Error(
       "No se pudo acceder a la planilla de mails. Verificá que sea accesible por link."
