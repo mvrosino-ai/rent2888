@@ -65,7 +65,47 @@ function ensureMigrated(): Promise<void> {
          );
          CREATE UNIQUE INDEX IF NOT EXISTS mail_liq_periodo_prop_uq
            ON mail_liquidacion (periodo, propietario) WHERE especial = FALSE;
-         CREATE INDEX IF NOT EXISTS mail_liq_periodo_idx ON mail_liquidacion (periodo);`
+         CREATE INDEX IF NOT EXISTS mail_liq_periodo_idx ON mail_liquidacion (periodo);
+
+         CREATE TABLE IF NOT EXISTS liq_mes (
+           periodo TEXT PRIMARY KEY,
+           cerrado_at TIMESTAMPTZ,
+           cerrado_por TEXT
+         );
+         CREATE TABLE IF NOT EXISTS liq_pago (
+           periodo TEXT NOT NULL,
+           propietario TEXT NOT NULL,
+           moneda TEXT NOT NULL DEFAULT '$',
+           deptos TEXT[] NOT NULL DEFAULT '{}',
+           monto NUMERIC,
+           monto_manual BOOLEAN NOT NULL DEFAULT FALSE,
+           pdf BOOLEAN NOT NULL DEFAULT FALSE,
+           correo BOOLEAN NOT NULL DEFAULT FALSE,
+           anotaciones TEXT NOT NULL DEFAULT '',
+           updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+           PRIMARY KEY (periodo, propietario)
+         );
+         CREATE TABLE IF NOT EXISTS liq_transferencia (
+           id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+           periodo TEXT NOT NULL,
+           propietario TEXT NOT NULL,
+           monto NUMERIC NOT NULL,
+           fecha DATE,
+           tipo TEXT NOT NULL DEFAULT 'pago',
+           created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+           FOREIGN KEY (periodo, propietario) REFERENCES liq_pago (periodo, propietario)
+             ON UPDATE CASCADE ON DELETE CASCADE
+         );
+         CREATE UNIQUE INDEX IF NOT EXISTS liq_transf_saldo_uq
+           ON liq_transferencia (periodo, propietario) WHERE tipo = 'saldo_anterior';
+         CREATE INDEX IF NOT EXISTS liq_transf_idx ON liq_transferencia (periodo, propietario);
+         CREATE TABLE IF NOT EXISTS prop_contacto (
+           propietario TEXT PRIMARY KEY,
+           mail TEXT NOT NULL DEFAULT '',
+           saludo TEXT NOT NULL DEFAULT '',
+           etiqueta TEXT NOT NULL DEFAULT '',
+           updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+         );`
       )
       .then(() => undefined)
       .catch((e) => {
@@ -77,7 +117,7 @@ function ensureMigrated(): Promise<void> {
   return migrationPromise;
 }
 
-async function q<T extends QueryResultRow = QueryResultRow>(
+export async function q<T extends QueryResultRow = QueryResultRow>(
   text: string,
   params?: unknown[]
 ): Promise<QueryResult<T>> {
@@ -296,6 +336,14 @@ export async function setMailSent(id: string, sent: boolean): Promise<void> {
      SET sent = $2, sent_at = CASE WHEN $2 THEN now() ELSE NULL END, updated_at = now()
      WHERE id = $1`,
     [id, sent]
+  );
+  // Mantener sincronizada la columna "Correo" de Pagos (los especiales no cuentan).
+  await q(
+    `INSERT INTO liq_pago (periodo, propietario, moneda, deptos, correo)
+     SELECT periodo, propietario, moneda, deptos, sent FROM mail_liquidacion
+     WHERE id = $1 AND especial = FALSE
+     ON CONFLICT (periodo, propietario) DO UPDATE SET correo = EXCLUDED.correo, updated_at = now()`,
+    [id]
   );
 }
 

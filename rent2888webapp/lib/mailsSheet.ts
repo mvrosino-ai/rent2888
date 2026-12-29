@@ -1,7 +1,9 @@
 import "server-only";
 import { splitCSV, MESES } from "./format";
 import type { SheetData } from "./sheetData";
-import { computeLiquidacion } from "./liquidacion";
+import { computeLiquidacion, getTodosPropietarios, tieneMovimientos } from "./liquidacion";
+import { listContactos } from "./pagosDb";
+import { asuntoDe, deptosDe, periodoALiquidar } from "./pagos";
 
 // ── Planilla de mails ──
 // Distinta al Sheet principal de liquidaciones. Cada mes se crea un TAB nuevo
@@ -58,7 +60,7 @@ export interface MailsSheetResult {
   rowCount: number; // filas de datos leídas de la planilla (para detectar filtros)
 }
 
-function norm(s: string): string {
+export function norm(s: string): string {
   return (s || "")
     .toLowerCase()
     .normalize("NFD")
@@ -89,7 +91,7 @@ function parsePeriodoFromAsunto(asunto: string): { per: string; mesNombre: strin
 }
 
 /** Resuelve el propietario del Sheet principal a partir del nombre / deptos del mail. */
-function resolveMainProp(
+export function resolveMainProp(
   mailProp: string,
   deptos: string[],
   data: SheetData,
@@ -125,6 +127,18 @@ function isExcluded(concepto: string): boolean {
   const n = norm(concepto);
   if (!n) return true; // sin concepto → no es novedad
   return EXCLUDED_CONCEPTS.some((e) => n.includes(e));
+}
+
+/** Gastos extra (novedades) de un propietario en el período. */
+function extrasDe(data: SheetData, prop: string, per: string, commissionPct: number): ExtraExpense[] {
+  try {
+    const liq = computeLiquidacion(data, prop, per, commissionPct);
+    return liq.allEgrGrouped
+      .filter((e) => e.monto && !isExcluded(e.concepto))
+      .map((e) => ({ concepto: e.concepto, depto: e.sub, monto: e.monto, moneda: liq.mon }));
+  } catch {
+    return []; // Sin liquidación para ese período → sin extras.
+  }
 }
 
 /**
@@ -196,20 +210,7 @@ export function buildMailTargets(csv: string, data: SheetData, commissionPct: nu
     // USD vs ARS nunca queda mal clasificado por una celda F vacía.
     const moneda = (mainProp && data.propMap[mainProp]?.moneda) || first.moneda || "$";
 
-    // Extraer gastos extra desde la liquidación del propietario en el período.
-    const extras: ExtraExpense[] = [];
-    if (mainProp) {
-      try {
-        const liq = computeLiquidacion(data, mainProp, per, commissionPct);
-        for (const e of liq.allEgrGrouped) {
-          if (isExcluded(e.concepto)) continue;
-          if (!e.monto) continue;
-          extras.push({ concepto: e.concepto, depto: e.sub, monto: e.monto, moneda: liq.mon });
-        }
-      } catch {
-        // Sin liquidación para ese período → sin extras.
-      }
-    }
+    const extras = mainProp ? extrasDe(data, mainProp, per, commissionPct) : [];
 
     targets.push({
       propietario,
@@ -227,11 +228,39 @@ export function buildMailTargets(csv: string, data: SheetData, commissionPct: nu
   return { per, mesNombre, targets, rowCount: raws.length };
 }
 
-/** API pública: descarga la planilla y arma los targets. */
+/**
+ * API pública. Una vez migrados los contactos a la app (pestaña Pagos), los
+ * mails salen de ahí y ya no dependen de la planilla. Hasta entonces, se sigue
+ * leyendo la planilla como siempre.
+ */
 export async function getMailTargets(
   data: SheetData,
-  commissionPct: number
+  commissionPct: number,
+  periodo?: string
 ): Promise<MailsSheetResult> {
-  const csv = await fetchMailsCSV();
-  return buildMailTargets(csv, data, commissionPct);
+  const contactos = await listContactos();
+  if (contactos.length === 0) {
+    return buildMailTargets(await fetchMailsCSV(), data, commissionPct);
+  }
+  const per = periodo && /^\d{1,2}\/\d{4}$/.test(periodo) ? periodo : periodoALiquidar();
+  const mesNombre = MESES[Number(per.split("/")[0])] || "";
+  const porProp = new Map(contactos.map((c) => [c.propietario, c]));
+  const targets: MailTarget[] = getTodosPropietarios(data)
+    .filter((p) => tieneMovimientos(computeLiquidacion(data, p, per, commissionPct)))
+    .map((prop) => {
+    const c = porProp.get(prop);
+    const deptos = deptosDe(data, prop);
+    return {
+      propietario: prop,
+      mail: c?.mail ?? "",
+      asunto: asuntoDe(per, c?.etiqueta || deptos.join(" ")),
+      nombre: c?.saludo ?? "",
+      moneda: data.propMap[prop]?.moneda || "$",
+      deptos,
+      mainProp: prop,
+      extras: extrasDe(data, prop, per, commissionPct),
+    };
+  });
+  const rowCount = data.liqRows.filter((r) => r.mesano === per).length;
+  return { per, mesNombre, targets, rowCount };
 }

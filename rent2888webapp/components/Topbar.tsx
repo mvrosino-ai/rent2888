@@ -9,7 +9,7 @@ export async function Topbar() {
 
   return (
     <div className="no-print sticky top-0 z-50 h-[52px] bg-navy text-white flex items-center justify-between px-3 sm:px-7 gap-2">
-      <div className="flex items-center gap-3 sm:gap-6 min-w-0">
+      <div className="flex items-center gap-3 sm:gap-6 min-w-0 overflow-x-auto">
         <Link href="/" className="font-serif text-[19px] select-none">
           Rent<span className="text-brand-red">2888</span>
         </Link>
@@ -17,6 +17,9 @@ export async function Topbar() {
           <nav className="flex gap-1 text-xs">
             <Link href="/admin" className="px-3 py-1.5 rounded-md hover:bg-white/10 transition">
               Liquidaciones
+            </Link>
+            <Link href="/admin/pagos" className="px-3 py-1.5 rounded-md hover:bg-white/10 transition">
+              Pagos
             </Link>
             <Link href="/admin/mails" className="px-3 py-1.5 rounded-md hover:bg-white/10 transition">
               Mails

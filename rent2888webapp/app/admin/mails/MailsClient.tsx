@@ -48,7 +48,7 @@ export function MailsClient({ initial }: { initial: GenerateResult }) {
   const generate = () =>
     startTransition(async () => {
       setActionError(null);
-      const r = await generateMailsAction();
+      const r = await generateMailsAction(meta?.per);
       if (r.ok) {
         setMeta(r);
         setMails(r.mails);
@@ -281,7 +281,7 @@ export function MailsClient({ initial }: { initial: GenerateResult }) {
           onClose={() => setShowSpecial(false)}
           onCreate={(input) =>
             startTransition(async () => {
-              const r = await createSpecialAction(input);
+              const r = await createSpecialAction({ ...input, periodo: meta.per });
               applyMutation(r);
               if (r.ok) setShowSpecial(false);
             })
@@ -623,7 +623,7 @@ function MailCard({
             </button>
             {!m.especial && (
               <button
-                onClick={() => onMutate(() => regenerateOneAction(m.propietario))}
+                onClick={() => onMutate(() => regenerateOneAction(m.propietario, m.periodo))}
                 disabled={pending}
                 className="text-[12px] font-semibold px-3 py-1.5 rounded-md border border-line text-ink2 hover:bg-card transition disabled:opacity-50"
               >

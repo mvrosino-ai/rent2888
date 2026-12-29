@@ -91,9 +91,12 @@ function cfg() {
 // segundo plano, por lo que solo la primera carga en frío espera a Google.
 const SHEET_REVALIDATE = Number(process.env.SHEET_REVALIDATE) || 300;
 
-async function fetchCSV(sheetId: string, tabName: string): Promise<string> {
+async function fetchCSV(sheetId: string, tabName: string, fresco: boolean): Promise<string> {
   const url = `https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(tabName)}`;
-  const r = await fetch(url, { next: { revalidate: SHEET_REVALIDATE, tags: ["sheet"] } });
+  const r = await fetch(
+    url,
+    fresco ? { cache: "no-store" } : { next: { revalidate: SHEET_REVALIDATE, tags: ["sheet"] } }
+  );
   if (!r.ok)
     throw new Error(
       `No se pudo acceder a la hoja "${tabName}". Verificá que el Sheet sea público.`
@@ -406,11 +409,12 @@ export function parseSheetData(csvProp: string, csvMain: string): SheetData {
   return { liqRows, internoRows, propMap, edificioMap, propToEdif, edificioNames, sharedBuildingMap };
 }
 
-export async function getSheetData(): Promise<SheetData> {
+/** fresco = true lee la planilla en el momento, sin la copia de 5 minutos (cierre de mes). */
+export async function getSheetData(fresco = false): Promise<SheetData> {
   const { sid, tab, ptab } = cfg();
   const [csvProp, csvMain] = await Promise.all([
-    fetchCSV(sid, ptab),
-    fetchCSV(sid, tab),
+    fetchCSV(sid, ptab, fresco),
+    fetchCSV(sid, tab, fresco),
   ]);
   return parseSheetData(csvProp, csvMain);
 }

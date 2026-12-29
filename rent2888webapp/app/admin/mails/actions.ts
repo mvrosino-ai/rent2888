@@ -139,11 +139,11 @@ export type MutationResult = { ok: true; mails: MailResult[] } | { ok: false; er
 // ── Acciones ──
 
 /** Carga los mails ya guardados del mes en curso (sin llamar a la IA). */
-export async function loadMailsAction(): Promise<GenerateResult> {
+export async function loadMailsAction(periodo?: string): Promise<GenerateResult> {
   try {
     await requireAdmin();
     const [data, comPct] = await Promise.all([getSheetData(), getCommissionPct()]);
-    const { per, mesNombre, targets, rowCount } = await getMailTargets(data, comPct);
+    const { per, mesNombre, targets, rowCount } = await getMailTargets(data, comPct, periodo);
     const mails = (await listMails(per)).map(toResult);
     return { ok: true, per, mesNombre, mails, rowCount, targetCount: targets.length };
   } catch (e) {
@@ -155,11 +155,11 @@ export async function loadMailsAction(): Promise<GenerateResult> {
  * Genera (o regenera) los mails del mes con IA y los guarda en la base.
  * Conserva las ediciones manuales: los mails ya editados a mano no se pisan.
  */
-export async function generateMailsAction(): Promise<GenerateResult> {
+export async function generateMailsAction(periodo?: string): Promise<GenerateResult> {
   try {
     await requireAdmin();
     const [data, comPct] = await Promise.all([getSheetData(), getCommissionPct()]);
-    const { per, mesNombre, targets, rowCount } = await getMailTargets(data, comPct);
+    const { per, mesNombre, targets, rowCount } = await getMailTargets(data, comPct, periodo);
 
     const conExtras = targets.filter((t) => t.extras.length > 0);
     const clasificados = conExtras.length
@@ -191,11 +191,11 @@ export async function generateMailsAction(): Promise<GenerateResult> {
 }
 
 /** Rehace con IA un único propietario, pisando su contenido (incluso si estaba editado). */
-export async function regenerateOneAction(propietario: string): Promise<MutationResult> {
+export async function regenerateOneAction(propietario: string, periodo?: string): Promise<MutationResult> {
   try {
     await requireAdmin();
     const [data, comPct] = await Promise.all([getSheetData(), getCommissionPct()]);
-    const { per, targets } = await getMailTargets(data, comPct);
+    const { per, targets } = await getMailTargets(data, comPct, periodo);
     const t = targets.find((x) => x.propietario === propietario);
     if (!t) return { ok: false, error: "No encontré ese propietario en la planilla." };
 
@@ -282,13 +282,14 @@ export async function createSpecialAction(input: {
   moneda: string;
   deptos: string[];
   cuerpo: string;
+  periodo?: string;
 }): Promise<MutationResult> {
   try {
     await requireAdmin();
     if (!input.propietario.trim()) return { ok: false, error: "Falta el propietario." };
     if (!input.cuerpo.trim()) return { ok: false, error: "El cuerpo del mail está vacío." };
     const [data, comPct] = await Promise.all([getSheetData(), getCommissionPct()]);
-    const { per } = await getMailTargets(data, comPct);
+    const { per } = await getMailTargets(data, comPct, input.periodo);
     await createSpecialMail({
       periodo: per,
       propietario: input.propietario.trim(),

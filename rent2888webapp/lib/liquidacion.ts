@@ -75,6 +75,11 @@ export function getPropietariosActivos(data: SheetData, moneda: string): string[
     .sort();
 }
 
+/** ¿Hay algo para liquidarle en ese mes? (estadías o gastos propios, o del edificio) */
+export function tieneMovimientos(liq: Liquidacion): boolean {
+  return liq.deptos.length > 0 || liq.allEgrGrouped.length > 0;
+}
+
 /** Todos los propietarios activos (para el alta de usuarios). */
 export function getTodosPropietarios(data: SheetData): string[] {
   return Object.entries(data.propMap)
