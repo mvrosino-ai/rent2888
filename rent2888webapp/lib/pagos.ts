@@ -18,6 +18,8 @@ export interface PagoRow {
   montoManual: boolean;
   /** Lo que da el informe ahora mismo. null = el propietario ya no está activo. */
   netoActual: number | null;
+  /** Moneda del reporte hoy (puede haber cambiado desde ese mes). */
+  monedaActual: string;
   pdf: boolean;
   correo: boolean;
   anotaciones: string;

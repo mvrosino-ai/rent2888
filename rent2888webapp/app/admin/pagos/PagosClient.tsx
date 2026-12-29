@@ -286,11 +286,11 @@ export function PagosClient({
         </p>
       )}
 
-      {!data.hayContactos && (
-        <label className="bg-card border border-line rounded-xl px-5 py-4 flex flex-col gap-2 text-[13px]">
-          <span className="font-semibold">Traer lo del sheet &quot;Liquidaciones Mery&quot;</span>
+      <details className="bg-card border border-line rounded-xl px-5 py-3 text-[13px]" open={!inicial.hayContactos}>
+        <summary className="font-semibold cursor-pointer">Traer lo del sheet &quot;Liquidaciones Mery&quot;</summary>
+        <label className="flex flex-col gap-2 pt-2">
           <span className="text-ink2">
-            Se hace una sola vez. Elegí el archivo historial-liquidaciones.json: carga los meses
+            Elegí el archivo historial-liquidaciones.json: carga los meses
             anteriores, los mails y los saludos. No pisa nada de lo que ya esté cargado acá.
           </span>
           <input
@@ -304,7 +304,7 @@ export function PagosClient({
             }}
           />
         </label>
-      )}
+      </details>
 
       {preview && (
         <ModalCierre
@@ -409,7 +409,7 @@ function Fila({
             </span>
           )}
           {difiere && (
-            <div className="text-[12px] text-[#8a6d1f]">El informe da {fmt(r.netoActual, r.moneda)}</div>
+            <div className="text-[12px] text-[#8a6d1f]">El informe da {fmt(r.netoActual, r.monedaActual)}</div>
           )}
         </td>
         <td className="px-3 py-2.5 text-right tabular-nums">

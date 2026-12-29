@@ -48,6 +48,7 @@ export async function armarPagos(data: SheetData, comPct: number, per: string): 
       deptos: g?.deptos.length ? g.deptos : liq?.deptos.length ? liq.deptos : deptosDe(data, prop),
       monto: g?.monto ?? null,
       montoManual: g?.monto_manual ?? false,
+      monedaActual: data.propMap[prop]?.moneda || moneda,
       netoActual: liq ? liq.neto : null,
       pdf: g?.pdf ?? false,
       correo: g?.correo ?? false,

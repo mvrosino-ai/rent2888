@@ -202,7 +202,7 @@ export interface ImportFila {
   transferencias: number[];
 }
 
-/** Inserta solo lo que no existe: se puede repetir sin duplicar ni pisar nada. */
+/** Se puede repetir sin duplicar ni pisar nada cargado a mano. */
 export async function importarHistorial(
   filas: ImportFila[],
   cerrados: string[],
@@ -216,7 +216,17 @@ export async function importarHistorial(
      ), ins AS (
        INSERT INTO liq_pago (periodo, propietario, moneda, deptos, monto, monto_manual, pdf, correo, anotaciones)
        SELECT periodo, propietario, moneda, deptos, monto, monto IS NOT NULL, pdf, correo, anotaciones FROM x
-       ON CONFLICT DO NOTHING RETURNING periodo, propietario
+       -- Filas ya existentes: solo se completan si nadie las tocó (sin marcas, notas,
+       -- monto a mano ni transferencias), p. ej. un mes cerrado antes de importar.
+       ON CONFLICT (periodo, propietario) DO UPDATE SET
+         moneda = EXCLUDED.moneda, deptos = EXCLUDED.deptos, monto = EXCLUDED.monto,
+         monto_manual = EXCLUDED.monto_manual, pdf = EXCLUDED.pdf, correo = EXCLUDED.correo,
+         anotaciones = EXCLUDED.anotaciones, updated_at = now()
+       WHERE EXCLUDED.monto IS NOT NULL AND NOT liq_pago.monto_manual AND NOT liq_pago.pdf
+         AND NOT liq_pago.correo AND liq_pago.anotaciones = '' AND NOT EXISTS (
+           SELECT 1 FROM liq_transferencia t
+           WHERE t.periodo = liq_pago.periodo AND t.propietario = liq_pago.propietario)
+       RETURNING periodo, propietario
      ), tr AS (
        INSERT INTO liq_transferencia (periodo, propietario, monto)
        SELECT x.periodo, x.propietario, t FROM x JOIN ins USING (periodo, propietario), unnest(x.transferencias) t
