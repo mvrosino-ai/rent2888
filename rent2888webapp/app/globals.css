@@ -109,6 +109,7 @@ body {
 
 /* ══ DISEÑO RENT2888 (portado verbatim de index.html) ══ */
 .r2-wrap{font-family:var(--font-dm-sans),sans-serif;display:flex;flex-direction:column;gap:20px}
+.r2-pdf .r2-wrap{font-family:var(--font-dm-sans),"Noto Sans SC",sans-serif}
 .r2-page{background:#fff;border:0.5px solid #e8ecf3;border-radius:12px;overflow:hidden}
 .r2-header{background:var(--navy);padding:22px 28px;display:flex;justify-content:space-between;align-items:center}
 .r2-brand{font-family:var(--font-dm-serif),serif;font-size:22px;color:#fff}

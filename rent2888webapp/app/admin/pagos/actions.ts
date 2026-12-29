@@ -116,6 +116,10 @@ export async function setMarcaAction(f: FilaBase, campo: "pdf" | "correo", valor
   return mutar(f.periodo, () => pdb.setMarca(filaSchema.parse(f), z.enum(["pdf", "correo"]).parse(campo), !!valor));
 }
 
+export async function marcarPdfsAction(per: string, propietarios: string[]) {
+  return mutar(per, () => pdb.marcarPdfs(per, z.array(z.string()).max(500).parse(propietarios)));
+}
+
 export async function setAnotacionesAction(f: FilaBase, texto: string) {
   return mutar(f.periodo, () => pdb.setAnotaciones(filaSchema.parse(f), z.string().max(5000).parse(texto).trim()));
 }

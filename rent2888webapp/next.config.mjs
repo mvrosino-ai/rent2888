@@ -1,4 +1,10 @@
 /** @type {import('next').NextConfig} */
-const nextConfig = {};
+const nextConfig = {
+  // El navegador que arma los PDF (app/api/admin/pdf) va como archivo aparte.
+  serverExternalPackages: ["@sparticuz/chromium", "puppeteer-core"],
+  outputFileTracingIncludes: {
+    "/api/admin/pdf": ["./node_modules/@sparticuz/chromium/bin/**"],
+  },
+};
 
 export default nextConfig;

@@ -20,6 +20,7 @@ import {
   type Preview,
   type Res,
 } from "./actions";
+import { DescargarPdfs } from "./DescargarPdfs";
 
 type Filtro = "todos" | "falta" | "pagado" | "sincorreo" | "usd" | "ars";
 type Run = (fn: () => Promise<Res<{ guardado: Guardado }>>, luego?: () => void) => void;
@@ -164,6 +165,16 @@ export function PagosClient({
         <Link href={`/admin/mails?per=${encodeURIComponent(per)}`} className={btn}>
           Ver mails del mes
         </Link>
+        <DescargarPdfs
+          per={per}
+          rows={rows}
+          cerrado={!!cerradoAt}
+          disabled={pending}
+          className={btn}
+          onGuardado={(g) => setData((d) => aplicarGuardado(d, g))}
+          onAviso={setAviso}
+          onError={setError}
+        />
         {cerradoAt ? (
           <>
             <button

@@ -132,6 +132,15 @@ export async function setMarca(f: FilaBase, campo: "pdf" | "correo", valor: bool
   }
 }
 
+/** Marca "PDF generado" en las filas que ya existen. */
+export async function marcarPdfs(periodo: string, propietarios: string[]): Promise<void> {
+  await q(
+    `UPDATE liq_pago SET pdf = TRUE, updated_at = now()
+     WHERE periodo = $1 AND propietario = ANY($2::text[]) AND NOT pdf`,
+    [periodo, propietarios]
+  );
+}
+
 export async function setAnotaciones(f: FilaBase, texto: string): Promise<void> {
   await asegurarFila(f);
   await q(
