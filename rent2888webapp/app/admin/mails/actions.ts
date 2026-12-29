@@ -3,7 +3,6 @@
 import { generateText, Output } from "ai";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
-import { MESES } from "@/lib/format";
 import { getSheetData } from "@/lib/sheetData";
 import {
   getCommissionPct,
@@ -14,9 +13,9 @@ import {
   setMailSent,
   createSpecialMail,
   deleteMail,
-  type DbMail,
 } from "@/lib/db";
 import { getMailTargets, type MailTarget } from "@/lib/mailsSheet";
+import { DEFAULT_COMENTARIO, toResult } from "@/lib/mailResult";
 import type { MailResult } from "@/lib/mailTypes";
 
 async function requireAdmin() {
@@ -25,44 +24,9 @@ async function requireAdmin() {
   return session;
 }
 
-const DEFAULT_COMENTARIO = "Sin arreglos ni compras adicionales durante este período.";
 
 // Modelo del AI Gateway (zero-config en v0 para OpenAI). Rápido y bueno en español.
 const MODEL = "openai/gpt-4.1-mini";
-
-// ── Mapeo DbMail → MailResult (forma que consume el cliente) ──
-
-function mesNombreOf(per: string): string {
-  const idx = Number(per.split("/")[0]);
-  return MESES[idx] || "";
-}
-
-function toResult(m: DbMail): MailResult {
-  const hasNov =
-    m.compras.length + m.arreglos.length > 0 ||
-    m.comentarios.some((c) => c.trim() && c !== DEFAULT_COMENTARIO);
-  return {
-    id: m.id,
-    periodo: m.periodo,
-    propietario: m.propietario,
-    mail: m.mail,
-    asunto: m.asunto,
-    nombre: m.nombre,
-    moneda: m.moneda,
-    deptos: m.deptos,
-    mesNombre: mesNombreOf(m.periodo),
-    compras: m.compras,
-    arreglos: m.arreglos,
-    comentarios: m.comentarios,
-    notaLibre: m.nota_libre || "",
-    especial: m.especial,
-    edited: m.edited,
-    sent: m.sent,
-    sentAt: m.sent_at,
-    hasNov: m.especial ? true : hasNov,
-    matched: m.matched,
-  };
-}
 
 // ── Clasificación / redacción con IA ──
 

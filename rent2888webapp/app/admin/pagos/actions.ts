@@ -1,7 +1,7 @@
 "use server";
 
 import { z } from "zod";
-import { auth } from "@/lib/auth";
+import { requirePagos } from "@/lib/accesoPagos";
 import { getCommissionPct } from "@/lib/db";
 import { getSheetData } from "@/lib/sheetData";
 import { mismoNombre, resolveMainProp } from "@/lib/mailsSheet";
@@ -13,9 +13,8 @@ import type { FilaBase } from "@/lib/pagosDb";
 export type Res<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
 async function requireAdmin() {
-  const session = await auth();
-  if (session?.user?.role !== "ADMIN") throw new Error("No autorizado");
-  return session.user.fullName || session.user.email || "admin";
+  const user = await requirePagos();
+  return user.fullName || user.email || "admin";
 }
 
 const perSchema = z.string().regex(/^\d{1,2}\/\d{4}$/);

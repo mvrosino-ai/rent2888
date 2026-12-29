@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import {
   generateMailsAction,
   regenerateOneAction,
@@ -22,7 +22,23 @@ interface Meta {
   targetCount: number;
 }
 
-export function MailsClient({ initial }: { initial: GenerateResult }) {
+type Envio = { conectado: boolean } | null;
+
+async function enviarMail(id: string, prueba = false): Promise<{ ok: boolean; error?: string; cortar?: boolean }> {
+  try {
+    const r = await fetch("/api/admin/mails/enviar", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, prueba }),
+    });
+    const j = await r.json();
+    return r.ok ? { ok: true } : { ok: false, error: j.error ?? "No se pudo enviar", cortar: j.cortar };
+  } catch {
+    return { ok: false, error: "Se cortó la conexión. Fijate en Enviados de Gmail si salió.", cortar: true };
+  }
+}
+
+export function MailsClient({ initial, envio }: { initial: GenerateResult; envio: Envio }) {
   const [meta, setMeta] = useState<Meta | null>(initial.ok ? initial : null);
   const [mails, setMails] = useState<MailResult[]>(initial.ok ? initial.mails : []);
   const [loadError, setLoadError] = useState<string | null>(initial.ok ? null : initial.error);
@@ -35,6 +51,12 @@ export function MailsClient({ initial }: { initial: GenerateResult }) {
 
   const [pending, startTransition] = useTransition();
   const [actionError, setActionError] = useState<string | null>(null);
+
+  const marcarEnviado = (id: string) =>
+    setMails((ms) =>
+      ms.map((m) => (m.id === id ? { ...m, sent: true, sentAt: new Date().toISOString() } : m))
+    );
+  const [showEnviar, setShowEnviar] = useState(false);
 
   const applyMutation = (r: MutationResult) => {
     if (r.ok) {
@@ -128,6 +150,16 @@ export function MailsClient({ initial }: { initial: GenerateResult }) {
             className="text-[13px] font-semibold px-4 py-2 rounded-lg border border-line text-ink2 hover:bg-bg transition disabled:opacity-50"
           >
             + Mail especial
+          </button>
+        )}
+
+        {meta && envio && mails.length > 0 && (
+          <button
+            onClick={() => setShowEnviar(true)}
+            disabled={pending}
+            className="text-[13px] font-semibold px-4 py-2 rounded-lg bg-brand-green text-white hover:opacity-85 transition disabled:opacity-50"
+          >
+            Enviar pendientes
           </button>
         )}
 
@@ -259,6 +291,8 @@ export function MailsClient({ initial }: { initial: GenerateResult }) {
               <MailCard
                 key={current.id}
                 m={current}
+                envio={envio}
+                onEnviado={() => marcarEnviado(current.id)}
                 pending={pending}
                 onMutate={(fn) => startTransition(async () => applyMutation(await fn()))}
               />
@@ -270,6 +304,16 @@ export function MailsClient({ initial }: { initial: GenerateResult }) {
           </div>
         </div>
       ) : null}
+
+      {showEnviar && meta && envio && (
+        <EnviarTodos
+          mails={mails}
+          mesNombre={meta.mesNombre}
+          conectado={envio.conectado}
+          onEnviado={marcarEnviado}
+          onClose={() => setShowEnviar(false)}
+        />
+      )}
 
       {/* Modal de mail especial */}
       {showSpecial && meta && (
@@ -337,17 +381,155 @@ function Badge({
   );
 }
 
+function EnviarTodos({
+  mails,
+  mesNombre,
+  conectado,
+  onEnviado,
+  onClose,
+}: {
+  mails: MailResult[];
+  mesNombre: string;
+  conectado: boolean;
+  onEnviado: (id: string) => void;
+  onClose: () => void;
+}) {
+  // Se fija al abrir, para que la lista no cambie mientras se envía.
+  const [lista] = useState(() => mails.filter((m) => !m.sent && !m.especial && m.mail.trim()));
+  const [sinMail] = useState(() => mails.filter((m) => !m.sent && !m.especial && !m.mail.trim()));
+  const [estado, setEstado] = useState<Record<string, string>>({});
+  const [corriendo, setCorriendo] = useState(false);
+  const [fin, setFin] = useState<string | null>(null);
+  const parar = useRef(false);
+  const ok = Object.values(estado).filter((e) => e === "ok").length;
+
+  const enviar = async () => {
+    setCorriendo(true);
+    setFin(null);
+    parar.current = false;
+    let enviados = 0;
+    let fallas = 0;
+    for (const m of lista) {
+      if (parar.current) break;
+      if (estado[m.id] === "ok") continue;
+      setEstado((e) => ({ ...e, [m.id]: "enviando" }));
+      const r = await enviarMail(m.id);
+      setEstado((e) => ({ ...e, [m.id]: r.ok ? "ok" : (r.error ?? "Error") }));
+      if (r.ok) {
+        enviados++;
+        onEnviado(m.id);
+      } else {
+        fallas++;
+        if (r.cortar) break;
+      }
+    }
+    setFin(`Se enviaron ${enviados} mails.${fallas ? ` Con problema: ${fallas}, mirá el detalle en la lista.` : ""}`);
+    setCorriendo(false);
+  };
+
+  return (
+    <div className="no-print fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="enviar-t"
+        className="bg-card rounded-xl border border-line w-full max-w-[640px] max-h-[88vh] flex flex-col shadow-lg text-[13px]"
+      >
+        <div className="px-5 pt-5 pb-3 flex flex-col gap-2">
+          <h2 id="enviar-t" className="text-[17px] font-semibold">
+            Enviar {lista.length} mails de {mesNombre}
+          </h2>
+          <p className="text-ink2">
+            Salen desde el Gmail de Rent, con la firma y el PDF de cada propietario adjunto. Los que ya
+            figuran enviados no se vuelven a mandar.
+          </p>
+          {!conectado && <AvisoConexion />}
+          {sinMail.length > 0 && (
+            <p className="px-3 py-2 rounded-md bg-brand-gold-bg">
+              Sin dirección de mail, no se envían: {sinMail.map((m) => m.propietario).join(", ")}.
+            </p>
+          )}
+          {fin && (
+            <p role="status" className="px-3 py-2 rounded-md bg-brand-green-bg text-brand-green">
+              {fin}
+            </p>
+          )}
+        </div>
+        <ul className="overflow-y-auto border-y border-line px-5">
+          {lista.map((m) => {
+            const e = estado[m.id];
+            return (
+              <li key={m.id} className="py-1.5 border-b border-line/60 last:border-0 flex gap-3">
+                <div className="flex-1 min-w-0">
+                  <div className="font-medium">{m.propietario}</div>
+                  <div className="text-[12px] text-ink2 break-words">{m.mail}</div>
+                </div>
+                <div className={`text-[12px] text-right max-w-[260px] ${e === "ok" ? "text-brand-green" : e && e !== "enviando" ? "text-brand-red" : "text-ink2"}`}>
+                  {e === "ok" ? "Enviado" : e === "enviando" ? "Enviando…" : e}
+                </div>
+              </li>
+            );
+          })}
+          {lista.length === 0 && <li className="py-6 text-ink2">No queda ningún mail pendiente.</li>}
+        </ul>
+        <div className="px-5 py-4 flex items-center justify-end gap-2">
+          {corriendo && <span className="text-ink2 mr-auto">{ok} de {lista.length}</span>}
+          <button
+            className="text-[12px] font-semibold px-3 py-2 rounded-md border border-line text-ink2 hover:bg-bg"
+            onClick={() => (corriendo ? (parar.current = true) : onClose())}
+          >
+            {corriendo ? "Frenar" : "Cerrar"}
+          </button>
+          <button
+            className="text-[13px] font-semibold px-4 py-2 rounded-lg bg-brand-green text-white disabled:opacity-50"
+            disabled={corriendo || !conectado || ok === lista.length}
+            onClick={enviar}
+          >
+            {corriendo ? "Enviando…" : `Enviar ${lista.length - ok} mails`}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function AvisoConexion() {
+  return (
+    <p className="px-3 py-2 rounded-md bg-brand-gold-bg text-ink">
+      Falta conectar el Gmail de Rent: cargá GMAIL_USER y GMAIL_APP_PASSWORD en Vercel y volvé a publicar.
+    </p>
+  );
+}
+
 function MailCard({
   m,
+  envio,
+  onEnviado,
   pending,
   onMutate,
 }: {
   m: MailResult;
+  envio: Envio;
+  onEnviado: () => void;
   pending: boolean;
   onMutate: (fn: () => Promise<MutationResult>) => void;
 }) {
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState(false);
+  const [enviando, setEnviando] = useState<"no" | "prueba" | "confirmar" | "enviando">("no");
+  const [resultado, setResultado] = useState<{ ok: boolean; texto: string } | null>(null);
+
+  const mandar = async (prueba: boolean) => {
+    setEnviando(prueba ? "prueba" : "enviando");
+    setResultado(null);
+    const r = await enviarMail(m.id, prueba);
+    setResultado({
+      ok: r.ok,
+      texto: r.ok ? (prueba ? "Prueba enviada a tu mail." : `Enviado a ${m.mail}.`) : (r.error ?? "No se pudo enviar"),
+    });
+    if (r.ok && !prueba) onEnviado();
+    setEnviando("no");
+  };
   const [editing, setEditing] = useState(false);
 
   // Borradores de edición
@@ -602,6 +784,50 @@ function MailCard({
               </button>
               {aiError && <span className="text-[11px] text-brand-red">{aiError}</span>}
             </div>
+          </div>
+        </div>
+      )}
+
+      {!editing && envio && (
+        <div className="px-5 py-3 border-t border-line flex flex-col gap-2 text-[12px]">
+          {!envio.conectado && <AvisoConexion />}
+          <div className="flex items-center gap-2 flex-wrap">
+            {enviando === "confirmar" ? (
+              <>
+                <span>¿Enviar ahora a {m.mail}?</span>
+                <button
+                  onClick={() => mandar(false)}
+                  className="font-semibold px-3 py-1.5 rounded-md bg-brand-green text-white"
+                >
+                  Sí, enviar
+                </button>
+                <button onClick={() => setEnviando("no")} className="font-semibold px-3 py-1.5 rounded-md border border-line text-ink2">
+                  No
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  onClick={() => setEnviando("confirmar")}
+                  disabled={!envio.conectado || enviando !== "no" || m.sent || !m.mail.trim()}
+                  className="font-semibold px-3 py-1.5 rounded-md bg-brand-green text-white disabled:opacity-50"
+                >
+                  {enviando === "enviando" ? "Enviando…" : m.especial ? "Enviar" : "Enviar con PDF"}
+                </button>
+                <button
+                  onClick={() => mandar(true)}
+                  disabled={!envio.conectado || enviando !== "no"}
+                  className="font-semibold px-3 py-1.5 rounded-md border border-line text-ink2 hover:bg-bg disabled:opacity-50"
+                >
+                  {enviando === "prueba" ? "Enviando…" : "Mandarme una prueba"}
+                </button>
+              </>
+            )}
+            {resultado && (
+              <span role="status" className={resultado.ok ? "text-brand-green" : "text-brand-red"}>
+                {resultado.texto}
+              </span>
+            )}
           </div>
         </div>
       )}

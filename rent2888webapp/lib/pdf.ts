@@ -1,5 +1,7 @@
 import "server-only";
 import chromium from "@sparticuz/chromium";
+import type { NextRequest } from "next/server";
+import { mesLabel } from "./format";
 import puppeteer, { type Browser } from "puppeteer-core";
 
 let navegador: Promise<Browser> | null = null;
@@ -20,7 +22,7 @@ async function abrir(): Promise<Browser> {
 }
 
 /** Imprime una página propia igual que "Guardar como PDF" en Chrome, con la sesión de quien la pide. */
-export async function imprimir(
+async function imprimir(
   url: string,
   titulo: string,
   cookies: { name: string; value: string }[]
@@ -63,4 +65,16 @@ export async function imprimir(
   } finally {
     await ctx.close().catch(() => undefined);
   }
+}
+
+/** PDF del informe de un propietario, con la sesión de quien hace el pedido. */
+export async function informePdf(req: NextRequest, prop: string, per: string): Promise<Uint8Array> {
+  const url = new URL("/admin/pdf", req.nextUrl.origin);
+  url.searchParams.set("prop", prop);
+  url.searchParams.set("per", per);
+  const cookies = req.cookies
+    .getAll()
+    .filter((c) => c.name.includes("session-token"))
+    .map(({ name, value }) => ({ name, value }));
+  return imprimir(url.toString(), `${mesLabel(per)} - ${prop}`, cookies);
 }

@@ -1,3 +1,6 @@
+import { redirect } from "next/navigation";
+import { auth } from "@/lib/auth";
+import { puedeVerPagos } from "@/lib/accesoPagos";
 import { Topbar } from "@/components/Topbar";
 import { getSheetData } from "@/lib/sheetData";
 import { getCommissionPct } from "@/lib/db";
@@ -15,6 +18,8 @@ export default async function PagosPage({
 }: {
   searchParams: Promise<{ per?: string }>;
 }) {
+  const session = await auth();
+  if (!puedeVerPagos(session?.user)) redirect("/admin");
   const { per: pedido } = await searchParams;
   let content: React.ReactNode;
   try {

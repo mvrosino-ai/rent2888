@@ -67,6 +67,8 @@ function ensureMigrated(): Promise<void> {
            ON mail_liquidacion (periodo, propietario) WHERE especial = FALSE;
          CREATE INDEX IF NOT EXISTS mail_liq_periodo_idx ON mail_liquidacion (periodo);
 
+         ALTER TABLE mail_liquidacion ADD COLUMN IF NOT EXISTS enviando_at TIMESTAMPTZ;
+
          CREATE TABLE IF NOT EXISTS liq_mes (
            periodo TEXT PRIMARY KEY,
            cerrado_at TIMESTAMPTZ,
@@ -345,6 +347,20 @@ export async function setMailSent(id: string, sent: boolean): Promise<void> {
      ON CONFLICT (periodo, propietario) DO UPDATE SET correo = EXCLUDED.correo, updated_at = now()`,
     [id]
   );
+}
+
+/** Reserva el mail para enviarlo. false = ya se envió o se está enviando (evita mandarlo dos veces). */
+export async function reservarEnvio(id: string): Promise<boolean> {
+  const { rowCount } = await q(
+    `UPDATE mail_liquidacion SET enviando_at = now()
+     WHERE id = $1 AND sent = FALSE AND (enviando_at IS NULL OR enviando_at < now() - interval '10 minutes')`,
+    [id]
+  );
+  return (rowCount ?? 0) > 0;
+}
+
+export async function liberarEnvio(id: string): Promise<void> {
+  await q(`UPDATE mail_liquidacion SET enviando_at = NULL WHERE id = $1`, [id]);
 }
 
 export interface SpecialMailInput {
