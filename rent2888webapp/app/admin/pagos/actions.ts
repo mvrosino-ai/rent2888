@@ -188,6 +188,9 @@ const importSchema = z.object({
     })
   ),
   cerrados: z.array(perSchema),
+  correcciones: z
+    .array(z.object({ de: z.string().min(1), a: z.string().min(1), periodos: z.array(perSchema) }))
+    .default([]),
   contactos: z.array(
     z.object({
       propietario: z.string().min(1),
@@ -204,6 +207,7 @@ export async function importarAction(per: string, json: string): Promise<Res<{ d
   try {
     await requireAdmin();
     const imp = importSchema.parse(JSON.parse(json));
+    for (const r of imp.correcciones) await pdb.renombrarPropietario(r);
     const data = await getSheetData();
 
     // El sheet viejo y la planilla principal escriben distinto a algunos dueños

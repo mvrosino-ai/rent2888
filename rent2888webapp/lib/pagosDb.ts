@@ -202,6 +202,40 @@ export interface ImportFila {
   transferencias: number[];
 }
 
+export interface Renombre {
+  de: string;
+  a: string;
+  /** Meses a mover. Vacío = todos. */
+  periodos: string[];
+}
+
+/** Pasa pagos, mails y contacto de un nombre a otro (dueño importado con el nombre equivocado). */
+export async function renombrarPropietario(r: Renombre): Promise<void> {
+  const args = [r.de, r.a, r.periodos];
+  const enMes = "(cardinality($3::text[]) = 0 OR o.periodo = ANY($3::text[]))";
+  // Si en el destino hay una fila sin tocar (solo el monto automático), se reemplaza.
+  await q(
+    `DELETE FROM liq_pago d USING liq_pago o
+     WHERE o.propietario = $1 AND d.propietario = $2 AND d.periodo = o.periodo AND ${enMes}
+       AND NOT d.monto_manual AND NOT d.pdf AND NOT d.correo AND d.anotaciones = ''
+       AND NOT EXISTS (SELECT 1 FROM liq_transferencia t
+         WHERE t.periodo = d.periodo AND t.propietario = d.propietario)`,
+    args
+  );
+  for (const tabla of ["liq_pago", "mail_liquidacion"]) {
+    await q(
+      `UPDATE ${tabla} o SET propietario = $2 WHERE o.propietario = $1 AND ${enMes}
+         AND NOT EXISTS (SELECT 1 FROM ${tabla} x WHERE x.periodo = o.periodo AND x.propietario = $2)`,
+      args
+    );
+  }
+  await q(
+    `UPDATE prop_contacto SET propietario = $2 WHERE propietario = $1
+       AND NOT EXISTS (SELECT 1 FROM prop_contacto WHERE propietario = $2)`,
+    [r.de, r.a]
+  );
+}
+
 /** Se puede repetir sin duplicar ni pisar nada cargado a mano. */
 export async function importarHistorial(
   filas: ImportFila[],
