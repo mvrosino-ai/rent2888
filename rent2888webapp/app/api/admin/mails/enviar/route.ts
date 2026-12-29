@@ -17,7 +17,7 @@ const cuerpo = z.object({ id: z.string().uuid(), prueba: z.boolean().default(fal
 const error = (msg: string, status = 400, cortar = false) =>
   NextResponse.json({ error: msg, cortar }, { status });
 
-/** Envía un mail de liquidación con firma y PDF. Con prueba = true te lo manda a vos y no marca nada. */
+/** Envía un mail de liquidación con firma y PDF. Con prueba = true va a MAIL_PRUEBAS (o al usuario de la sesión) y no marca nada. */
 export async function POST(req: NextRequest) {
   let yo: string;
   try {
@@ -36,7 +36,7 @@ export async function POST(req: NextRequest) {
   const fila = await getMailById(id);
   if (!fila) return error("No encontré ese mail.", 404);
   const m = toResult(fila);
-  const para = prueba ? [yo] : destinatarios(m.mail);
+  const para = prueba ? destinatarios(process.env.MAIL_PRUEBAS || yo) : destinatarios(m.mail);
   if (!para) return error("La dirección de mail falta o está mal escrita.");
   if (!prueba && m.sent) return error("Este mail ya figura como enviado.", 409);
 

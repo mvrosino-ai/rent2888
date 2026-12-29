@@ -24,7 +24,7 @@ interface Meta {
 
 type Envio = { conectado: boolean } | null;
 
-async function enviarMail(id: string, prueba = false): Promise<{ ok: boolean; error?: string; cortar?: boolean }> {
+async function enviarMail(id: string, prueba = false): Promise<{ ok: boolean; error?: string; cortar?: boolean; para?: string[] }> {
   try {
     const r = await fetch("/api/admin/mails/enviar", {
       method: "POST",
@@ -32,7 +32,7 @@ async function enviarMail(id: string, prueba = false): Promise<{ ok: boolean; er
       body: JSON.stringify({ id, prueba }),
     });
     const j = await r.json();
-    return r.ok ? { ok: true } : { ok: false, error: j.error ?? "No se pudo enviar", cortar: j.cortar };
+    return r.ok ? { ok: true, para: j.para } : { ok: false, error: j.error ?? "No se pudo enviar", cortar: j.cortar };
   } catch {
     return { ok: false, error: "Se cortó la conexión. Fijate en Enviados de Gmail si salió.", cortar: true };
   }
@@ -525,7 +525,7 @@ function MailCard({
     const r = await enviarMail(m.id, prueba);
     setResultado({
       ok: r.ok,
-      texto: r.ok ? (prueba ? "Prueba enviada a tu mail." : `Enviado a ${m.mail}.`) : (r.error ?? "No se pudo enviar"),
+      texto: r.ok ? (prueba ? `Prueba enviada a ${r.para?.join(", ") ?? "tu mail"}.` : `Enviado a ${m.mail}.`) : (r.error ?? "No se pudo enviar"),
     });
     if (r.ok && !prueba) onEnviado();
     setEnviando("no");
