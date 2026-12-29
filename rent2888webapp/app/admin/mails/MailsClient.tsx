@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import {
   generateMailsAction,
@@ -38,7 +39,19 @@ async function enviarMail(id: string, prueba = false): Promise<{ ok: boolean; er
   }
 }
 
-export function MailsClient({ initial, envio }: { initial: GenerateResult; envio: Envio }) {
+export function MailsClient({
+  initial,
+  envio,
+  per,
+  periodos,
+}: {
+  initial: GenerateResult;
+  envio: Envio;
+  per: string;
+  periodos: { value: string; label: string }[];
+}) {
+  const router = useRouter();
+  const [cambiando, cambiarMes] = useTransition();
   const [meta, setMeta] = useState<Meta | null>(initial.ok ? initial : null);
   const [mails, setMails] = useState<MailResult[]>(initial.ok ? initial.mails : []);
   const [loadError, setLoadError] = useState<string | null>(initial.ok ? null : initial.error);
@@ -126,6 +139,23 @@ export function MailsClient({ initial, envio }: { initial: GenerateResult; envio
     <main className="flex flex-col h-[calc(100vh-52px)]">
       {/* Toolbar */}
       <div className="no-print bg-card border-b border-line px-3 sm:px-7 py-3 flex flex-wrap items-center gap-3">
+        <select
+          aria-label="Mes"
+          value={per}
+          disabled={pending || cambiando}
+          onChange={(e) => {
+            const destino = e.target.value;
+            cambiarMes(() => router.push(`/admin/mails?per=${encodeURIComponent(destino)}`));
+          }}
+          className="px-3 py-2 border border-line rounded-lg text-[13px] bg-bg disabled:opacity-50"
+        >
+          {periodos.map((p) => (
+            <option key={p.value} value={p.value}>
+              {p.label}
+            </option>
+          ))}
+        </select>
+        {cambiando && <span className="text-[12px] text-ink3">Cargando…</span>}
         <button
           onClick={generate}
           disabled={pending}

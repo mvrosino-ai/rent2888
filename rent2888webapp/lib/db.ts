@@ -234,8 +234,13 @@ export interface DbMail {
   updated_at: string;
 }
 
+/** En Pagos ya figura el correo de ese propietario y mes (p. ej. meses importados del sheet). */
+const CORREO_EN_PAGOS = `(mail_liquidacion.especial = FALSE AND EXISTS (
+  SELECT 1 FROM liq_pago p WHERE p.periodo = mail_liquidacion.periodo
+    AND p.propietario = mail_liquidacion.propietario AND p.correo))`;
+
 const MAIL_COLS = `id, periodo, propietario, mail, asunto, nombre, moneda, deptos,
-  compras, arreglos, comentarios, nota_libre, especial, edited, sent, sent_at,
+  compras, arreglos, comentarios, nota_libre, especial, edited, (sent OR ${CORREO_EN_PAGOS}) AS sent, sent_at,
   matched, created_at, updated_at`;
 
 /** Lista todos los mails guardados de un período, especiales al final. */
@@ -247,6 +252,12 @@ export async function listMails(periodo: string): Promise<DbMail[]> {
     [periodo]
   );
   return rows;
+}
+
+/** Meses que tienen mails guardados. */
+export async function listPeriodosMails(): Promise<string[]> {
+  const { rows } = await q<{ periodo: string }>(`SELECT DISTINCT periodo FROM mail_liquidacion`);
+  return rows.map((r) => r.periodo);
 }
 
 export async function getMailById(id: string): Promise<DbMail | null> {
@@ -274,14 +285,16 @@ export interface GeneratedMailInput {
 /**
  * Inserta/actualiza el mail generado por IA de un propietario (no especial).
  * Por defecto CONSERVA las ediciones manuales: si la fila ya existe y fue
- * editada a mano (edited = TRUE), no la pisa. Con force = true (rehacer con IA)
+ * editada a mano (edited = TRUE) o ya se envió, no la pisa. Con force = true (rehacer con IA)
  * sobrescribe el contenido y limpia el flag de edición.
  */
 export async function saveGeneratedMail(
   m: GeneratedMailInput,
   opts: { force?: boolean } = {}
 ): Promise<void> {
-  const guard = opts.force ? "" : "WHERE mail_liquidacion.edited = FALSE";
+  const guard = opts.force
+    ? ""
+    : `WHERE mail_liquidacion.edited = FALSE AND mail_liquidacion.sent = FALSE AND NOT ${CORREO_EN_PAGOS}`;
   const editedSet = opts.force ? "edited = FALSE," : "";
   await q(
     `INSERT INTO mail_liquidacion
@@ -353,7 +366,7 @@ export async function setMailSent(id: string, sent: boolean): Promise<void> {
 export async function reservarEnvio(id: string): Promise<boolean> {
   const { rowCount } = await q(
     `UPDATE mail_liquidacion SET enviando_at = now()
-     WHERE id = $1 AND sent = FALSE AND (enviando_at IS NULL OR enviando_at < now() - interval '10 minutes')`,
+     WHERE id = $1 AND sent = FALSE AND NOT ${CORREO_EN_PAGOS} AND (enviando_at IS NULL OR enviando_at < now() - interval '10 minutes')`,
     [id]
   );
   return (rowCount ?? 0) > 0;
