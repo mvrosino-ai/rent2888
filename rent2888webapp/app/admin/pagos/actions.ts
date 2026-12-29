@@ -4,7 +4,7 @@ import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { getCommissionPct } from "@/lib/db";
 import { getSheetData } from "@/lib/sheetData";
-import { norm, resolveMainProp } from "@/lib/mailsSheet";
+import { mismoNombre, resolveMainProp } from "@/lib/mailsSheet";
 import { accionCierre, type Guardado, type PagosData } from "@/lib/pagos";
 import { armarPagos, leerGuardado } from "@/lib/pagosServer";
 import * as pdb from "@/lib/pagosDb";
@@ -211,11 +211,11 @@ export async function importarAction(per: string, json: string): Promise<Res<{ d
     const propuesta = new Map<string, string>();
     for (const c of imp.contactos)
       propuesta.set(c.propietario, resolveMainProp(c.propietario, c.deptos, data, c.periodo) ?? c.propietario);
-    const exactos = new Set([...propuesta].filter(([a, b]) => norm(a) === norm(b)).map(([, b]) => b));
+    const exactos = new Set([...propuesta].filter(([a, b]) => mismoNombre(a, b)).map(([, b]) => b));
     const usados = new Set(exactos);
     const nombre = new Map<string, string>();
     for (const [a, b] of propuesta) {
-      if (norm(a) === norm(b)) nombre.set(a, b);
+      if (mismoNombre(a, b)) nombre.set(a, b);
       else if (!usados.has(b)) {
         nombre.set(a, b);
         usados.add(b);

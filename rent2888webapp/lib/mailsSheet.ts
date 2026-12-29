@@ -69,6 +69,11 @@ export function norm(s: string): string {
     .trim();
 }
 
+/** Mismo nombre sin importar acentos, mayúsculas ni espacios ("Demo1" = "Demo 1"). */
+export function mismoNombre(a: string, b: string): boolean {
+  return norm(a).replace(/ /g, "") === norm(b).replace(/ /g, "");
+}
+
 async function fetchMailsCSV(): Promise<string> {
   // Sin parámetro de hoja: devuelve el tab actual (primero) = mes en curso.
   const url = `https://docs.google.com/spreadsheets/d/${MAILS_SHEET_ID}/gviz/tq?tqx=out:csv`;
@@ -101,7 +106,7 @@ export function resolveMainProp(
   const keys = Object.keys(data.propMap);
 
   // 1) Coincidencia exacta por nombre normalizado.
-  const exact = keys.find((k) => norm(k) === target);
+  const exact = keys.find((k) => mismoNombre(k, mailProp));
   if (exact) return exact;
 
   // 2) Coincidencia por inclusión (un nombre contiene al otro), si es única.
