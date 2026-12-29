@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
+import { mesLabel } from "@/lib/format";
 import { imprimir } from "@/lib/pdf";
 
 export const runtime = "nodejs";
@@ -22,7 +23,7 @@ export async function GET(req: NextRequest) {
       .getAll()
       .filter((c) => c.name.includes("session-token"))
       .map(({ name, value }) => ({ name, value }));
-    const pdf = await imprimir(url.toString(), cookies);
+    const pdf = await imprimir(url.toString(), `${mesLabel(per)} - ${prop}`, cookies);
     return new NextResponse(Buffer.from(pdf), {
       headers: { "Content-Type": "application/pdf", "Cache-Control": "no-store" },
     });

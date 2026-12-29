@@ -22,6 +22,7 @@ async function abrir(): Promise<Browser> {
 /** Imprime una página propia igual que "Guardar como PDF" en Chrome, con la sesión de quien la pide. */
 export async function imprimir(
   url: string,
+  titulo: string,
   cookies: { name: string; value: string }[]
 ): Promise<Uint8Array> {
   navegador ??= abrir().catch((e) => {
@@ -42,8 +43,21 @@ export async function imprimir(
     );
     const page = await ctx.newPage();
     await page.goto(url, { waitUntil: "load", timeout: 90_000 });
-    // Si no está el informe (login, error), fallar en vez de guardar un PDF equivocado.
-    await page.waitForSelector("[data-pdf-filename]", { timeout: 60_000 });
+    // El informe llega oculto detrás de "Leyendo la planilla…": esperar a que se
+    // VEA y sea el pedido. Si no (login, error), falla en vez de guardar otra cosa.
+    await page.waitForFunction(
+      (t: string) => {
+        const el = document.querySelector<HTMLElement>("[data-pdf-filename]");
+        return (
+          !!el &&
+          el.dataset.pdfFilename === t &&
+          el.offsetHeight > 300 &&
+          !document.querySelector("[aria-busy=true]")
+        );
+      },
+      { timeout: 60_000 },
+      titulo
+    );
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     return await page.pdf({ format: "A4", preferCSSPageSize: false });
   } finally {
