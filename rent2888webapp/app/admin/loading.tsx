@@ -14,7 +14,8 @@ export default function Loading() {
         aria-busy="true"
       >
         <span className="h-8 w-8 rounded-full border-[3px] border-line border-t-brand-gold animate-spin" />
-        <span className="text-[13px] font-medium text-ink2">Cargando…</span>
+        <span className="text-[13px] font-medium text-ink2">Leyendo la planilla…</span>
+        <span className="text-[12px] text-ink2">La primera vez puede tardar unos 20 segundos.</span>
       </div>
     </div>
   );

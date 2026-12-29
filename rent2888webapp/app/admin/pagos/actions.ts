@@ -1,6 +1,5 @@
 "use server";
 
-import { revalidateTag } from "next/cache";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { getCommissionPct } from "@/lib/db";
@@ -101,7 +100,6 @@ export async function cerrarMesAction(
       fs.map((f) => `${f.propietario}|${f.moneda}|${f.monto}`).sort().join("\n");
     if (firma(visto) !== firma(preview.completar)) return { ok: true, cambio: preview };
     await pdb.cerrarMes(per, por, filas);
-    revalidateTag("sheet");
     return { ok: true, data: await armarPagos(data, comPct, per) };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "No se pudo cerrar el mes" };

@@ -1,4 +1,6 @@
 import "server-only";
+import { randomUUID } from "node:crypto";
+import { unstable_cache } from "next/cache";
 import { pn, splitCSV } from "./format";
 
 // ── Tipos ──
@@ -85,18 +87,12 @@ function cfg() {
   };
 }
 
-// Tiempo de cache del Sheet (segundos). El Sheet no cambia seguido, así que
-// un valor alto hace que casi todas las cargas sean instantáneas. Next.js usa
-// stale-while-revalidate: sirve la copia cacheada al instante y refresca en
-// segundo plano, por lo que solo la primera carga en frío espera a Google.
+// Cada cuánto se vuelve a leer la planilla (segundos). Ver selloPlanilla más abajo.
 const SHEET_REVALIDATE = Number(process.env.SHEET_REVALIDATE) || 300;
 
-async function fetchCSV(sheetId: string, tabName: string, fresco: boolean): Promise<string> {
+async function fetchCSV(sheetId: string, tabName: string): Promise<string> {
   const url = `https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(tabName)}`;
-  const r = await fetch(
-    url,
-    fresco ? { cache: "no-store" } : { next: { revalidate: SHEET_REVALIDATE, tags: ["sheet"] } }
-  );
+  const r = await fetch(url, { cache: "no-store" });
   if (!r.ok)
     throw new Error(
       `No se pudo acceder a la hoja "${tabName}". Verificá que el Sheet sea público.`
@@ -409,12 +405,32 @@ export function parseSheetData(csvProp: string, csvMain: string): SheetData {
   return { liqRows, internoRows, propMap, edificioMap, propToEdif, edificioNames, sharedBuildingMap };
 }
 
-/** fresco = true lee la planilla en el momento, sin la copia de 5 minutos (cierre de mes). */
-export async function getSheetData(fresco = false): Promise<SheetData> {
+async function leerPlanilla(): Promise<SheetData> {
   const { sid, tab, ptab } = cfg();
-  const [csvProp, csvMain] = await Promise.all([
-    fetchCSV(sid, ptab, fresco),
-    fetchCSV(sid, tab, fresco),
-  ]);
+  const [csvProp, csvMain] = await Promise.all([fetchCSV(sid, ptab), fetchCSV(sid, tab)]);
   return parseSheetData(csvProp, csvMain);
+}
+
+// La $$$ pesa más de 30 MB y la caché de Next no guarda respuestas de más de
+// 2 MB, así que la copia ya procesada se guarda en memoria. El sello (chico) sí
+// va en la caché de Next con la tag "sheet": vence a los 5 minutos o cuando se
+// toca "Actualizar datos", y así todas las instancias saben que hay que releer.
+const selloPlanilla = unstable_cache(async () => randomUUID(), ["sello-planilla"], {
+  revalidate: SHEET_REVALIDATE,
+  tags: ["sheet"],
+});
+let copia: { sello: string; datos: Promise<SheetData> } | null = null;
+
+/** fresco = true lee la planilla en el momento, sin usar la copia (cierre de mes). */
+export async function getSheetData(fresco = false): Promise<SheetData> {
+  const sello = await selloPlanilla();
+  if (!fresco && copia?.sello === sello) return copia.datos;
+  const nueva = { sello, datos: leerPlanilla() };
+  copia = nueva;
+  try {
+    return await nueva.datos;
+  } catch (e) {
+    if (copia === nueva) copia = null; // no dejar guardado un error
+    throw e;
+  }
 }
