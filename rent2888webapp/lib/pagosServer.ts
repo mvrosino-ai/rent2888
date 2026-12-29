@@ -1,8 +1,8 @@
 import "server-only";
 import type { SheetData } from "./sheetData";
-import { computeLiquidacion, getTodosPropietarios, tieneMovimientos, type Liquidacion } from "./liquidacion";
+import { computeLiquidacion, getTodosPropietarios, soloMes, tieneMovimientos, type Liquidacion } from "./liquidacion";
 import { getMes, listContactos, listPagos, listTransferencias } from "./pagosDb";
-import { deptosDe, deudaDe, periodoAnterior, type PagoRow, type PagosData } from "./pagos";
+import { deptosDe, deudaDe, periodoAnterior, type PagoRow, type Guardado, type PagosData } from "./pagos";
 
 /** Junta lo guardado del mes con lo que da el informe de cada propietario. */
 export async function armarPagos(data: SheetData, comPct: number, per: string): Promise<PagosData> {
@@ -22,9 +22,10 @@ export async function armarPagos(data: SheetData, comPct: number, per: string): 
 
   // La lista sale del MES que se liquida, no de la fecha de hoy: propietarios
   // activos con movimientos en ese período, más lo que ya esté guardado.
+  const delMes = soloMes(data, per);
   const liqs = new Map<string, Liquidacion>();
   for (const p of new Set([...activos, ...guardados.keys()]))
-    if (data.propMap[p]) liqs.set(p, computeLiquidacion(data, p, per, comPct));
+    if (data.propMap[p]) liqs.set(p, computeLiquidacion(delMes, p, per, comPct));
   const conMov = [...activos].filter((p) => tieneMovimientos(liqs.get(p)!));
 
   const importado = mes.cerrado_por === "Importado del sheet";
@@ -76,5 +77,31 @@ export async function armarPagos(data: SheetData, comPct: number, per: string): 
     activosSinMovimientos: importado
       ? []
       : [...activos].filter((p) => !conMov.includes(p) && !guardados.has(p)).sort(),
+  };
+}
+
+/** Solo lo guardado en la base (sin leer la planilla): respuesta rápida después de cada cambio. */
+export async function leerGuardado(per: string): Promise<Guardado> {
+  const [mes, pagos, transf, contactos] = await Promise.all([
+    getMes(per),
+    listPagos(per),
+    listTransferencias(per),
+    listContactos(),
+  ]);
+  return {
+    cerradoAt: mes.cerrado_at,
+    cerradoPor: mes.cerrado_por,
+    pagos: pagos.map((p) => ({
+      propietario: p.propietario,
+      monto: p.monto,
+      montoManual: p.monto_manual,
+      pdf: p.pdf,
+      correo: p.correo,
+      anotaciones: p.anotaciones,
+      transferencias: transf
+        .filter((t) => t.propietario === p.propietario)
+        .map(({ id, monto, fecha, tipo }) => ({ id, monto, fecha, tipo })),
+    })),
+    contactos,
   };
 }

@@ -1,7 +1,7 @@
 import "server-only";
 import { splitCSV, MESES } from "./format";
 import type { SheetData } from "./sheetData";
-import { computeLiquidacion, getTodosPropietarios, tieneMovimientos } from "./liquidacion";
+import { computeLiquidacion, getTodosPropietarios, soloMes, tieneMovimientos } from "./liquidacion";
 import { listContactos } from "./pagosDb";
 import { asuntoDe, deptosDe, periodoALiquidar } from "./pagos";
 
@@ -245,8 +245,9 @@ export async function getMailTargets(
   const per = periodo && /^\d{1,2}\/\d{4}$/.test(periodo) ? periodo : periodoALiquidar();
   const mesNombre = MESES[Number(per.split("/")[0])] || "";
   const porProp = new Map(contactos.map((c) => [c.propietario, c]));
+  const delMes = soloMes(data, per);
   const targets: MailTarget[] = getTodosPropietarios(data)
-    .filter((p) => tieneMovimientos(computeLiquidacion(data, p, per, commissionPct)))
+    .filter((p) => tieneMovimientos(computeLiquidacion(delMes, p, per, commissionPct)))
     .map((prop) => {
     const c = porProp.get(prop);
     const deptos = deptosDe(data, prop);
@@ -258,7 +259,7 @@ export async function getMailTargets(
       moneda: data.propMap[prop]?.moneda || "$",
       deptos,
       mainProp: prop,
-      extras: extrasDe(data, prop, per, commissionPct),
+      extras: extrasDe(delMes, prop, per, commissionPct),
     };
   });
   const rowCount = data.liqRows.filter((r) => r.mesano === per).length;

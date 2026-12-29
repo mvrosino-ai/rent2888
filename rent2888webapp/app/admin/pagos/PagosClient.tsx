@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Fragment, useState, useTransition } from "react";
 import { fmt, mesLabel } from "@/lib/format";
-import { asuntoDe, deudaDe, estadoDe, parseMonto, type PagoRow, type PagosData } from "@/lib/pagos";
+import { aplicarGuardado, asuntoDe, deudaDe, estadoDe, parseMonto, type Guardado, type PagoRow, type PagosData } from "@/lib/pagos";
 import {
   addTransferenciaAction,
   cerrarMesAction,
@@ -22,7 +22,7 @@ import {
 } from "./actions";
 
 type Filtro = "todos" | "falta" | "pagado" | "sincorreo" | "usd" | "ars";
-type Run = (fn: () => Promise<Res<{ data: PagosData }>>, luego?: () => void) => void;
+type Run = (fn: () => Promise<Res<{ guardado: Guardado }>>, luego?: () => void) => void;
 
 const btn =
   "text-[12px] font-semibold px-3 py-1.5 rounded-md border border-line bg-card text-ink2 hover:bg-bg transition disabled:opacity-50";
@@ -76,7 +76,7 @@ export function PagosClient({
       setError(null);
       const r = await fn();
       if (r.ok) {
-        setData(r.data);
+        setData((d) => aplicarGuardado(d, r.guardado));
         luego?.();
       } else setError(r.error);
     });

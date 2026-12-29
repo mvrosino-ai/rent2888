@@ -75,6 +75,15 @@ export function getPropietariosActivos(data: SheetData, moneda: string): string[
     .sort();
 }
 
+/**
+ * Recorta los datos a un solo mes. El neto depende únicamente de las filas del
+ * mes, así que para calcular a TODOS los propietarios da igual y es ~200 veces más
+ * rápido. No usar para el informe: ahí los gráficos necesitan la historia.
+ */
+export function soloMes(data: SheetData, per: string): SheetData {
+  return { ...data, liqRows: data.liqRows.filter((r) => r.mesano === per) };
+}
+
 /** ¿Hay algo para liquidarle en ese mes? (estadías o gastos propios, o del edificio) */
 export function tieneMovimientos(liq: Liquidacion): boolean {
   return liq.deptos.length > 0 || liq.allEgrGrouped.length > 0;

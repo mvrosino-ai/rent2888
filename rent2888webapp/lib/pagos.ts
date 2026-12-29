@@ -41,6 +41,29 @@ export interface PagosData {
   activosSinMovimientos: string[];
 }
 
+/** Lo que vuelve de la base después de un cambio. */
+export interface Guardado {
+  cerradoAt: string | null;
+  cerradoPor: string | null;
+  pagos: Pick<
+    PagoRow,
+    "propietario" | "monto" | "montoManual" | "pdf" | "correo" | "anotaciones" | "transferencias"
+  >[];
+  contactos: { propietario: string; mail: string; saludo: string; etiqueta: string }[];
+}
+
+/** Actualiza la pantalla con lo guardado, conservando lo que viene de la planilla. */
+export function aplicarGuardado(d: PagosData, g: Guardado): PagosData {
+  const pagos = new Map(g.pagos.map((p) => [p.propietario, p]));
+  const contactos = new Map(g.contactos.map((c) => [c.propietario, c]));
+  return {
+    ...d,
+    cerradoAt: g.cerradoAt,
+    cerradoPor: g.cerradoPor,
+    rows: d.rows.map((r) => ({ ...r, ...pagos.get(r.propietario), ...contactos.get(r.propietario) })),
+  };
+}
+
 const cent = (n: number) => Math.round(n * 100) / 100;
 
 /** Misma cuenta que la col. Deuda del sheet: monto − todo lo transferido. */

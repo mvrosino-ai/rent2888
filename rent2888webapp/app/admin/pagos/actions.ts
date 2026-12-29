@@ -6,8 +6,8 @@ import { auth } from "@/lib/auth";
 import { getCommissionPct } from "@/lib/db";
 import { getSheetData } from "@/lib/sheetData";
 import { norm, resolveMainProp } from "@/lib/mailsSheet";
-import { accionCierre, type PagosData } from "@/lib/pagos";
-import { armarPagos } from "@/lib/pagosServer";
+import { accionCierre, type Guardado, type PagosData } from "@/lib/pagos";
+import { armarPagos, leerGuardado } from "@/lib/pagosServer";
 import * as pdb from "@/lib/pagosDb";
 import type { FilaBase } from "@/lib/pagosDb";
 
@@ -28,18 +28,13 @@ const filaSchema = z.object({
 });
 const montoSchema = z.number().finite();
 
-async function leer(per: string): Promise<PagosData> {
-  const [data, comPct] = await Promise.all([getSheetData(), getCommissionPct()]);
-  return armarPagos(data, comPct, per);
-}
-
 /** Guarda y devuelve el mes ya actualizado, para que la pantalla nunca quede atrás de la base. */
-async function mutar(per: string, fn: () => Promise<void>): Promise<Res<{ data: PagosData }>> {
+async function mutar(per: string, fn: () => Promise<void>): Promise<Res<{ guardado: Guardado }>> {
   try {
     await requireAdmin();
     perSchema.parse(per);
     await fn();
-    return { ok: true, data: await leer(per) };
+    return { ok: true, guardado: await leerGuardado(per) };
   } catch (e) {
     return { ok: false, error: e instanceof Error && !(e instanceof z.ZodError) ? e.message : "No se pudo guardar" };
   }
